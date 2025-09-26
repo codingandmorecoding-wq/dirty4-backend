@@ -31,18 +31,32 @@ exports.handler = async (event, context) => {
     console.log(`Proxying request to: ${targetUrl}`);
 
     return new Promise((resolve) => {
+        // Enhanced headers to better mimic a real browser
         const options = {
             headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-                'Accept-Language': 'en-US,en;q=0.5',
-                'Accept-Encoding': 'gzip, deflate',
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+                'Accept-Language': 'en-US,en;q=0.9',
+                'Accept-Encoding': 'gzip, deflate, br',
+                'DNT': '1',
                 'Connection': 'keep-alive',
-                'Referer': 'https://rule34.xxx/'
+                'Upgrade-Insecure-Requests': '1',
+                'Sec-Fetch-Dest': 'document',
+                'Sec-Fetch-Mode': 'navigate',
+                'Sec-Fetch-Site': 'none',
+                'Sec-Ch-Ua': '"Not_A Brand";v="8", "Chromium";v="120", "Google Chrome";v="120"',
+                'Sec-Ch-Ua-Mobile': '?0',
+                'Sec-Ch-Ua-Platform': '"Windows"',
+                'Cache-Control': 'no-cache',
+                'Pragma': 'no-cache',
+                'Referer': 'https://www.google.com/'
             }
         };
 
         const proxyReq = https.get(targetUrl, options, (proxyRes) => {
+            console.log(`Response status: ${proxyRes.statusCode}`);
+            console.log(`Response headers:`, proxyRes.headers);
+
             const chunks = [];
             proxyRes.on('data', (chunk) => chunks.push(chunk));
 
@@ -54,6 +68,27 @@ exports.handler = async (event, context) => {
 
                 const processData = (data) => {
                     console.log(`Processed data length: ${data.length}`);
+
+                    // Check if we got a CAPTCHA or block page
+                    if (data.includes('Cloudflare') && data.includes('challenge') ||
+                        data.includes('captcha') ||
+                        proxyRes.statusCode === 403) {
+                        console.log('Detected CAPTCHA/block page');
+                        resolve({
+                            statusCode: 200,
+                            headers,
+                            body: JSON.stringify({
+                                contents: data,
+                                status: {
+                                    http_code: proxyRes.statusCode,
+                                    blocked: true,
+                                    message: 'Request blocked by anti-bot protection'
+                                }
+                            })
+                        });
+                        return;
+                    }
+
                     resolve({
                         statusCode: 200,
                         headers,
@@ -96,6 +131,22 @@ exports.handler = async (event, context) => {
                         }
                         processData(decompressed.toString('utf8'));
                     });
+                } else if (encoding === 'br') {
+                    // Handle Brotli compression
+                    try {
+                        const brotli = require('zlib');
+                        brotli.brotliDecompress(buffer, (err, decompressed) => {
+                            if (err) {
+                                console.error('Brotli decompression error:', err);
+                                processData(buffer.toString('utf8'));
+                                return;
+                            }
+                            processData(decompressed.toString('utf8'));
+                        });
+                    } catch (e) {
+                        console.error('Brotli not supported, falling back to raw');
+                        processData(buffer.toString('utf8'));
+                    }
                 } else {
                     // No compression
                     processData(buffer.toString('utf8'));
