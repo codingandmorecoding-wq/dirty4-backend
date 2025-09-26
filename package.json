@@ -1,0 +1,23 @@
+{
+  "name": "rule34-proxy-backend",
+  "version": "1.0.0",
+  "description": "Backend proxy for Rule34 Mobile Downloader",
+  "main": "index.js",
+  "scripts": {
+    "dev": "netlify dev",
+    "build": "echo 'No build step required'",
+    "test": "echo 'No tests configured'"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "netlify-cli": "^15.0.0"
+  },
+  "keywords": [
+    "proxy",
+    "cors",
+    "netlify",
+    "functions"
+  ],
+  "author": "",
+  "license": "MIT"
+}
